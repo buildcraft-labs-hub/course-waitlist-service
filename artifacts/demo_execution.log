@@ -1,0 +1,41 @@
+=== Course Waitlist Demo: CS-301 (capacity=2, prerequisite=CS-101) ===
+[1] Initialize offering and record completed courses
+    set_completed_courses(L1) -> UPDATED
+    set_completed_courses(L2) -> UPDATED
+    set_completed_courses(L3) -> UPDATED
+    set_completed_courses(L4) -> UPDATED
+    set_completed_courses(L5) -> UPDATED
+    set_completed_courses(L6) -> UPDATED
+[2] Enroll L1 and L2 (seats available)
+    enroll(L1) -> ENROLLED
+    enroll(L2) -> ENROLLED
+    state: enrolled=[L1, L2] waitlist=[] seats=2/2
+[3] Enroll L3 without the prerequisite
+    enroll(L3) -> PREREQUISITE_FAILED
+    state: enrolled=[L1, L2] waitlist=[] seats=2/2
+[4] Enroll L4, L5, L6 while full
+    enroll(L4) -> WAITLISTED | position=1
+    enroll(L5) -> WAITLISTED | position=2
+    enroll(L6) -> WAITLISTED | position=3
+    state: enrolled=[L1, L2] waitlist=[L4, L5, L6] seats=2/2
+[5] Duplicate enrollment requests
+    enroll(L1) -> ALREADY_ENROLLED
+    enroll(L4) -> ALREADY_WAITLISTED | position=1
+    state: enrolled=[L1, L2] waitlist=[L4, L5, L6] seats=2/2
+[6] L5 drops from the waitlist
+    drop(L5) -> DROPPED_FROM_WAITLIST
+    state: enrolled=[L1, L2] waitlist=[L4, L6] seats=2/2
+[7] L4 loses the prerequisite while waiting
+    set_completed_courses(L4) -> UPDATED
+    state: enrolled=[L1, L2] waitlist=[L4, L6] seats=2/2
+[8] L1 drops; L4 is skipped and removed, L6 is promoted
+    drop(L1) -> DROPPED_AND_PROMOTED | promoted=L6 | skipped=[L4]
+    state: enrolled=[L2, L6] waitlist=[] seats=2/2
+[9] Repeated and unknown drops
+    drop(L1) -> NOT_ENROLLED
+    drop(L999) -> NOT_ENROLLED
+    state: enrolled=[L2, L6] waitlist=[] seats=2/2
+[10] Verify invariants
+    verify_invariants() -> OK
+    final state: enrolled=[L2, L6] waitlist=[] seats=2/2
+=== Demo complete ===

@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.coverage
+PROMPT_RATIONALE.md
