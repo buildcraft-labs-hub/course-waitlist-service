@@ -4,6 +4,22 @@ A bounded, thread-safe, in-memory **Course Waitlist Service** and deterministic 
 
 ---
 
+## Repository Guide (Design, AI Governance & Reference Docs)
+
+| File | Role |
+| --- | --- |
+| [DESIGN.md](DESIGN.md) | Architecture, API & 11-status contract, data-structure complexities, domain invariants, `SKIP-AND-REMOVE` flowcharts, assumptions, and Tier 3 deferred scope. |
+| [AGENTS.md](AGENTS.md) | Workspace governance contract locking scope boundaries, invariants, validation rules, and implementation/test specs (plus [.agents/rules/python-style.md](.agents/rules/python-style.md)). |
+| [MASTER_PROMPT.md](MASTER_PROMPT.md) | Gated 4-checkpoint execution prompts and human review/packaging checklists used to drive AI-assisted delivery. |
+| [PLANNING_FLOWCHARTS.md](PLANNING_FLOWCHARTS.md) | End-to-end Mermaid diagrams for the checkpoint workflow, `enroll()` / `drop()` state flows, 10-step `--demo`, and AI verification loop. |
+| [AI_PROMPT_RECORD.md](AI_PROMPT_RECORD.md) | Candid audit log of pre-implementation planning and Checkpoints 1–4 prompts, AI summaries, human dispositions (`ACCEPTED`/`EDITED`/`REJECTED`), verification proof, and token usage. |
+| [Course-Registration-Rubric-Score.md](Course-Registration-Rubric-Score.md) | Self-assessment scorecard (created after confirmation from the assessment contact) mapping evaluation dimensions to code, tests, and logs. |
+| [docs/AI_Assessment.pdf](docs/AI_Assessment.pdf) | Original assessment problem statement and acceptance criteria (reference). |
+
+> **Viewing Diagrams:** [DESIGN.md](DESIGN.md) and [PLANNING_FLOWCHARTS.md](PLANNING_FLOWCHARTS.md) include Mermaid flowcharts. They render natively on GitHub; for local Markdown preview in VS Code or Antigravity, install [Markdown Preview Mermaid Support](https://open-vsx.org/vscode/item?itemName=bierner.markdown-mermaid) (`bierner.markdown-mermaid`).
+
+---
+
 ## Summary of Scope & Design
 
 No starter repository was supplied for this assessment. Following [DESIGN.md](DESIGN.md) and [AGENTS.md](AGENTS.md), the implementation delivers a self-contained single-offering enrollment, drop, and FIFO waitlist-promotion slice without adding an HTTP server, web UI, database, multi-course catalog, interactive REPL, or container manifests:
@@ -14,24 +30,9 @@ No starter repository was supplied for this assessment. Following [DESIGN.md](DE
 
 ---
 
-## System & Runtime Specification
-
-* **Runtime:** Python 3.11+ (standard library only — **zero external runtime dependencies**).
-* **Testing:** `pytest>=8` (`requirements.txt`).
-* **Package Layout:**
-  * `course_waitlist/models.py` — `EnrollmentStatus`, `OperationResult`, `OfferingSnapshot`, `InvariantError`, `is_valid_identifier`, `require_identifier`.
-  * `course_waitlist/service.py` — `CourseWaitlistService` (thread-safe in-memory domain core, zero I/O).
-  * `course_waitlist/__init__.py` — public re-exports.
-  * `cli.py` — thin `argparse` entrypoint implementing `--demo`.
-  * `tests/test_waitlist.py` — 3-tier `pytest` suite (`TestUnitEnrollmentAndDrops`, `TestSystemWorkflowsAndConcurrency`, `TestRegressionInvariants`).
-
-> **Viewing Diagrams:** [DESIGN.md](DESIGN.md) and [PLANNING_FLOWCHARTS.md](PLANNING_FLOWCHARTS.md) include Mermaid flowcharts. They render natively on GitHub; for local Markdown preview in VS Code or Antigravity, install [Markdown Preview Mermaid Support](https://open-vsx.org/vscode/item?itemName=bierner.markdown-mermaid) (`bierner.markdown-mermaid`).
-
----
-
 ## Setup & Execution
 
-Run from the repository root:
+Run from the repository root (`Python >= 3.11`, zero external runtime dependencies, `pytest>=8` for tests):
 
 ```bash
 python3 --version          # must be >= 3.11
@@ -42,15 +43,41 @@ python cli.py --demo
 pytest -v
 ```
 
-*(Running `python cli.py` with no flags prints usage and exits `0`; unknown flags exit `2`.)*
+### What Each Command Runs
+
+* **`python cli.py --demo`** — Runs a deterministic 10-step scenario on offering `CS-301` (`capacity=2`, `required_prerequisite="CS-101"`): prerequisite setup, direct enrollment, upfront prerequisite rejection, FIFO waitlisting, duplicate requests, waitlist self-drop, mid-waitlist prerequisite revocation, `SKIP-AND-REMOVE` promotion, repeated/unknown drops, and `verify_invariants()`. Output matches [artifacts/demo_execution.log](artifacts/demo_execution.log) byte-for-byte regardless of `PYTHONHASHSEED`. *(Running `python cli.py` with no flags prints usage and exits `0`; unknown flags exit `2`.)*
+* **`pytest -v`** — Executes the 3-tier suite in [tests/test_waitlist.py](tests/test_waitlist.py) (`27` test methods, `78` collected test cases across `TestUnitEnrollmentAndDrops`, `TestSystemWorkflowsAndConcurrency`, and `TestRegressionInvariants`), covering capacity bounds, FIFO promotion, duplicates, invalid/failing inputs, `SKIP-AND-REMOVE` cascades, all-ineligible exhaustion, `threading.Barrier` concurrency, CLI determinism, and `InvariantError` checks (matching [artifacts/test_execution.log](artifacts/test_execution.log)).
+
+### Running Individual Actions (Python API)
+
+Because the store is strictly in-memory with no disk persistence or REPL, `cli.py` exposes only `--demo`. To run individual `enroll`, `drop`, or prerequisite actions from the terminal, invoke `CourseWaitlistService` directly in Python:
+
+```bash
+python3 -c '
+from course_waitlist import CourseWaitlistService
+
+service = CourseWaitlistService("CS-301", capacity=1, required_prerequisite="CS-101")
+service.set_completed_courses("L1", ["CS-101"])
+service.set_completed_courses("L2", ["CS-101"])
+
+print(service.enroll("L1"))      # ENROLLED
+print(service.enroll("L2"))      # WAITLISTED (position=1)
+print(service.drop("L1"))        # DROPPED_AND_PROMOTED (promoted L2)
+print(service.get_status())      # OfferingSnapshot (enrolled: L2, waitlist: empty)
+service.verify_invariants()
+'
+```
+
+### Code, Tests & Verification Logs
+
+* `course_waitlist/` — Zero-I/O domain core: [`__init__.py`](course_waitlist/__init__.py) (exports), [`models.py`](course_waitlist/models.py) (frozen `OperationResult` / `OfferingSnapshot`, `EnrollmentStatus`, `InvariantError`, ID validation), and [`service.py`](course_waitlist/service.py) (`CourseWaitlistService` with `RLock` and `SKIP-AND-REMOVE`).
+* [cli.py](cli.py) — Thin `argparse` entrypoint implementing `--demo`.
+* [tests/test_waitlist.py](tests/test_waitlist.py) — 3-tier `pytest` suite (`27` methods, `78` test cases); test-only dependency pinned in [requirements.txt](requirements.txt).
+* `artifacts/` — Scrubbed verification logs: [test_execution.log](artifacts/test_execution.log) and [demo_execution.log](artifacts/demo_execution.log).
 
 ---
 
-## Rubric Note & Self-Assessment
-
-`Course-Registration-Rubric-Score.md` was referenced by the assessment but not supplied; after checking with the assessment contact, a self-assessment scorecard was created at [Course-Registration-Rubric-Score.md](Course-Registration-Rubric-Score.md) alongside the acceptance-criteria checklist below.
-
-### Acceptance-Criteria Checklist (Self-Assessment)
+## Acceptance-Criteria Checklist
 
 | Criterion | Code Mapping | Named Tests (`tests/test_waitlist.py`) | Status |
 | --- | --- | --- | --- |
